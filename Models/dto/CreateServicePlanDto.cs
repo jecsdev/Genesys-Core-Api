@@ -1,6 +1,8 @@
-﻿namespace Genesis_Core_Api.Models.dto
+using Genesis_Core_Api.CustomFields;
+
+namespace Genesis_Core_Api.Models.dto
 {
-    public class CreateServicePlanDto
+    public class CreateServicePlanDto : FieldInput
     {
         public string Name { get; set; } = null!;
         public string Description { get; set; } = null!;

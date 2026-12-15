@@ -16,7 +16,7 @@ namespace Genesis_Core_Api.Models
         public bool IsActive { get; set; } = true;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
      
-        public int CompanyId { get; set; }
+        public int? CompanyId { get; set; }
         // Navigation
         public Company? Company { get; set; }
         public ICollection<Dependent> Dependents { get; set; } = new List<Dependent>();

@@ -1,3 +1,4 @@
+using Genesis_Core_Api.CustomFields;
 ﻿using Genesis_Core_Api.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +22,19 @@ namespace Genesis_Core_Api.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<FieldDefinition>().ToTable("FieldDefinitions").Property(field => field.Label).HasMaxLength(80);
+            modelBuilder.Entity<HiddenBaseField>(entity =>
+            {
+                entity.ToTable("HiddenBaseFields");
+                entity.HasKey(field => new { field.Scope, field.Key });
+                entity.Property(field => field.Key).HasMaxLength(40);
+            });
+            ConfigureFieldValues<Affiliate>(modelBuilder, "AffiliateFieldValues");
+            ConfigureFieldValues<Dependent>(modelBuilder, "DependentFieldValues");
+            ConfigureFieldValues<ServicePlan>(modelBuilder, "ServicePlanFieldValues");
+            ConfigureFieldValues<AffiliatePayment>(modelBuilder, "PaymentFieldValues");
+            ConfigureFieldValues<Company>(modelBuilder, "CompanyFieldValues");
 
             // Company
             modelBuilder.Entity<Company>()
@@ -97,6 +111,19 @@ namespace Genesis_Core_Api.Data
             modelBuilder.Entity<AffiliatePayment>()
                 .Property(p => p.Status)
                 .HasConversion<string>();
+        }
+        private static void ConfigureFieldValues<TEntity>(ModelBuilder modelBuilder, string table)
+            where TEntity : class
+        {
+            var entity = modelBuilder.Entity<FieldValue<TEntity>>();
+            entity.ToTable(table);
+            entity.HasKey(value => new { value.OwnerId, value.DefinitionId });
+            entity.HasOne(value => value.Owner).WithMany().HasForeignKey(value => value.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(value => value.Definition).WithMany().HasForeignKey(value => value.DefinitionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(value => value.Text).HasMaxLength(512);
+            entity.Property(value => value.Number).HasPrecision(18, 6);
         }
     }
 }

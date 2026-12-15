@@ -1,3 +1,6 @@
+using Genesis_Core_Api.Configuration;
+using Microsoft.Extensions.Options;
+using Genesis_Core_Api.CustomFields;
 ﻿using Genesis_Core_Api.Data;
 using Genesis_Core_Api.Models;
 using Genesis_Core_Api.Models.dto;
@@ -12,33 +15,45 @@ namespace Genesis_Core_Api.Controllers
     public class ServicePlanController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly FieldValues _fieldValues;
+        private readonly bool _dependentsEnabled;
 
-        public ServicePlanController(AppDbContext context)
+        public ServicePlanController(AppDbContext context, FieldValues fieldValues, IOptions<InstallationOptions> installation)
         {
             _context = context;
+            _fieldValues = fieldValues;
+            _dependentsEnabled = installation.Value.DependentsEnabled;
         }
 
         // GET: api/serviceplan
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<ServicePlanDto>>> GetServicePlans()
+        public async Task<ActionResult<IEnumerable<ServicePlanDto>>> GetServicePlans(string? fieldFilters, [FromServices] FieldFilters filters)
         {
-            return await _context.ServicePlans
-                .Include(p => p.Benefits)
-                .Include(p => p.Affiliates)
-                .Select(p => new ServicePlanDto
-                {
-                    Id = p.Id,
-                    Name = p.Name,
-                    Description = p.Description,
-                    BasePrice = p.BasePrice,
-                    IncludedDependents = p.IncludedDependents,
-                    ExtraDependentPrice = p.ExtraDependentPrice,
-                    IsActive = p.IsActive,
-                    CreatedAt = p.CreatedAt,
-                    Benefits = p.Benefits.Select(b => b.Description).ToList(),
-                    AffiliatesCount = p.Affiliates.Count
-                })
-                .ToListAsync();
+            try
+            {
+                var query = await filters.Apply(_context.ServicePlans, FieldScope.ServicePlan, fieldFilters);
+                return await query
+                    .Include(p => p.Benefits)
+                    .Include(p => p.Affiliates)
+                    .Select(p => new ServicePlanDto
+                    {
+                        Id = p.Id,
+                        Name = p.Name,
+                        Description = p.Description,
+                        BasePrice = p.BasePrice,
+                        IncludedDependents = p.IncludedDependents,
+                        ExtraDependentPrice = p.ExtraDependentPrice,
+                        IsActive = p.IsActive,
+                        CreatedAt = p.CreatedAt,
+                        Benefits = p.Benefits.Select(b => b.Description).ToList(),
+                        AffiliatesCount = p.Affiliates.Count
+                    })
+                    .ToListAsync();
+            }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
         }
 
         // GET: api/serviceplan/5
@@ -78,8 +93,8 @@ namespace Genesis_Core_Api.Controllers
                 Name = dto.Name,
                 Description = dto.Description,
                 BasePrice = dto.BasePrice,
-                IncludedDependents = dto.IncludedDependents,
-                ExtraDependentPrice = dto.ExtraDependentPrice,
+                IncludedDependents = _dependentsEnabled ? dto.IncludedDependents : 0,
+                ExtraDependentPrice = _dependentsEnabled ? dto.ExtraDependentPrice : 0,
                 IsActive = dto.IsActive,
                 CreatedAt = DateTime.UtcNow,
                 Benefits = dto.Benefits.Select(b => new PlanBenefit
@@ -89,6 +104,10 @@ namespace Genesis_Core_Api.Controllers
             };
 
             _context.ServicePlans.Add(plan);
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.ServicePlan, plan, null, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
+
             await _context.SaveChangesAsync();
 
             return CreatedAtAction(nameof(GetServicePlan), new { id = plan.Id }, new ServicePlanDto
@@ -121,8 +140,8 @@ namespace Genesis_Core_Api.Controllers
             plan.Name = dto.Name;
             plan.Description = dto.Description;
             plan.BasePrice = dto.BasePrice;
-            plan.IncludedDependents = dto.IncludedDependents;
-            plan.ExtraDependentPrice = dto.ExtraDependentPrice;
+            plan.IncludedDependents = _dependentsEnabled ? dto.IncludedDependents : 0;
+            plan.ExtraDependentPrice = _dependentsEnabled ? dto.ExtraDependentPrice : 0;
             plan.IsActive = dto.IsActive;
 
             // Actualizar beneficios — eliminar los viejos y agregar los nuevos
@@ -132,6 +151,10 @@ namespace Genesis_Core_Api.Controllers
                 Description = b,
                 ServicePlanId = plan.Id
             }).ToList();
+
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.ServicePlan, plan, id, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
 
             await _context.SaveChangesAsync();
 

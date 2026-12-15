@@ -1,6 +1,8 @@
-﻿namespace Genesis_Core_Api.Models.dto
+using Genesis_Core_Api.CustomFields;
+
+namespace Genesis_Core_Api.Models.dto
 {
-    public class CreateAffiliatePaymentDto
+    public class CreateAffiliatePaymentDto : FieldInput
     {
         public decimal Amount { get; set; }
         public DateTime PaymentDate { get; set; }

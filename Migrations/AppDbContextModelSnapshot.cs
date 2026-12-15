@@ -22,6 +22,198 @@ namespace Genesis_Core_Api.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldDefinition", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<bool>("Required")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Scope")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FieldDefinitions", (string)null);
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.Affiliate>", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("Boolean")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Number")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.HasKey("OwnerId", "DefinitionId");
+
+                    b.HasIndex("DefinitionId");
+
+                    b.ToTable("AffiliateFieldValues", (string)null);
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.AffiliatePayment>", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("Boolean")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Number")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.HasKey("OwnerId", "DefinitionId");
+
+                    b.HasIndex("DefinitionId");
+
+                    b.ToTable("PaymentFieldValues", (string)null);
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.Company>", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("Boolean")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Number")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.HasKey("OwnerId", "DefinitionId");
+
+                    b.HasIndex("DefinitionId");
+
+                    b.ToTable("CompanyFieldValues", (string)null);
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.Dependent>", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("Boolean")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Number")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.HasKey("OwnerId", "DefinitionId");
+
+                    b.HasIndex("DefinitionId");
+
+                    b.ToTable("DependentFieldValues", (string)null);
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.ServicePlan>", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("Boolean")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Number")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.HasKey("OwnerId", "DefinitionId");
+
+                    b.HasIndex("DefinitionId");
+
+                    b.ToTable("ServicePlanFieldValues", (string)null);
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.HiddenBaseField", b =>
+                {
+                    b.Property<int>("Scope")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Scope", "Key");
+
+                    b.ToTable("HiddenBaseFields", (string)null);
+                });
+
             modelBuilder.Entity("Genesis_Core_Api.Models.Affiliate", b =>
                 {
                     b.Property<int>("Id")
@@ -38,7 +230,7 @@ namespace Genesis_Core_Api.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<int>("CompanyId")
+                    b.Property<int?>("CompanyId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -321,13 +513,107 @@ namespace Genesis_Core_Api.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.Affiliate>", b =>
+                {
+                    b.HasOne("Genesis_Core_Api.CustomFields.FieldDefinition", "Definition")
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Genesis_Core_Api.Models.Affiliate", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Definition");
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.AffiliatePayment>", b =>
+                {
+                    b.HasOne("Genesis_Core_Api.CustomFields.FieldDefinition", "Definition")
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Genesis_Core_Api.Models.AffiliatePayment", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Definition");
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.Company>", b =>
+                {
+                    b.HasOne("Genesis_Core_Api.CustomFields.FieldDefinition", "Definition")
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Genesis_Core_Api.Models.Company", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Definition");
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.Dependent>", b =>
+                {
+                    b.HasOne("Genesis_Core_Api.CustomFields.FieldDefinition", "Definition")
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Genesis_Core_Api.Models.Dependent", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Definition");
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Genesis_Core_Api.CustomFields.FieldValue<Genesis_Core_Api.Models.ServicePlan>", b =>
+                {
+                    b.HasOne("Genesis_Core_Api.CustomFields.FieldDefinition", "Definition")
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Genesis_Core_Api.Models.ServicePlan", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Definition");
+
+                    b.Navigation("Owner");
+                });
+
             modelBuilder.Entity("Genesis_Core_Api.Models.Affiliate", b =>
                 {
                     b.HasOne("Genesis_Core_Api.Models.Company", "Company")
                         .WithMany("Affiliates")
                         .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Genesis_Core_Api.Models.ServicePlan", "ServicePlan")
                         .WithMany("Affiliates")

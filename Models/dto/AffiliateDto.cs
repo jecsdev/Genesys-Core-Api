@@ -13,7 +13,7 @@
         public string Position { get; set; } = null!;
         public bool IsActive { get; set; }
         public DateTime CreatedAt { get; set; }
-        public int CompanyId { get; set; }
+        public int? CompanyId { get; set; }
         public string CompanyName { get; set; } = null!;
         public int DependentsCount { get; set; }
         public int ServicePlanId { get; set; }

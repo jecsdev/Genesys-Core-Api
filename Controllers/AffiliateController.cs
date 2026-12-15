@@ -1,9 +1,14 @@
+using Microsoft.Data.SqlClient;
+using Genesis_Core_Api.CustomFields;
 ﻿using Genesis_Core_Api.Data;
 using Genesis_Core_Api.Models;
 using Genesis_Core_Api.Models.dto;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+
+using Genesis_Core_Api.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Genesis_Core_Api.Controllers
 {
@@ -12,47 +17,60 @@ namespace Genesis_Core_Api.Controllers
     public class AffiliateController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly FieldValues _fieldValues;
 
-        public AffiliateController(AppDbContext context)
+        private readonly CompanyMode _companyMode;
+
+        public AffiliateController(AppDbContext context, FieldValues fieldValues, IOptions<InstallationOptions> installation)
         {
             _context = context;
+            _fieldValues = fieldValues;
+            _companyMode = installation.Value.Companies;
         }
 
         // GET: api/Affiliate
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<AffiliateDto>>> GetAffiliates()
+        public async Task<ActionResult<IEnumerable<AffiliateDto>>> GetAffiliates(string? fieldFilters, [FromServices] FieldFilters filters)
         {
-            return await _context.Affiliates
-                .Include(a => a.Company)
-                .Include(a => a.Dependents)
-                .Include(a => a.ServicePlan)
-                .Select(a => new AffiliateDto
-                {
-                    Id = a.Id,
-                    AffiliateNumber = a.AffiliateNumber,
-                    FirstName = a.FirstName,
-                    LastName = a.LastName,
-                    Identification = a.Identification,
-                    Email = a.Email,
-                    Phone = a.Phone,
-                    Address = a.Address,
-                    Position = a.Position,
-                    IsActive = a.IsActive,
-                    CreatedAt = a.CreatedAt,
-                    CompanyId = a.CompanyId,
-                    CompanyName = a.Company != null ? a.Company.Name : "",
-                    DependentsCount = a.Dependents.Count,
-                    ServicePlanId = a.ServicePlanId,
-                    ServicePlanName = a.ServicePlan != null ? a.ServicePlan.Name : "",
-                    ServicePlanBasePrice = a.ServicePlan != null ? a.ServicePlan.BasePrice : 0,
-                    IncludedDependents = a.ServicePlan != null ? a.ServicePlan.IncludedDependents : 0,
-                    ExtraDependentPrice = a.ServicePlan != null ? a.ServicePlan.ExtraDependentPrice : 0,
-                    PlanStartDate = a.PlanStartDate,
-                    MonthlyAmount = a.ServicePlan == null ? 0 :
-                        a.ServicePlan.BasePrice +
-                        (Math.Max(0, a.Dependents.Count - a.ServicePlan.IncludedDependents) * a.ServicePlan.ExtraDependentPrice)
-                })
-                .ToListAsync();
+            try
+            {
+                var query = await filters.Apply(_context.Affiliates, FieldScope.Affiliate, fieldFilters);
+                return await query
+                    .Include(a => a.Company)
+                    .Include(a => a.Dependents)
+                    .Include(a => a.ServicePlan)
+                    .Select(a => new AffiliateDto
+                    {
+                        Id = a.Id,
+                        AffiliateNumber = a.AffiliateNumber,
+                        FirstName = a.FirstName,
+                        LastName = a.LastName,
+                        Identification = a.Identification,
+                        Email = a.Email,
+                        Phone = a.Phone,
+                        Address = a.Address,
+                        Position = a.Position,
+                        IsActive = a.IsActive,
+                        CreatedAt = a.CreatedAt,
+                        CompanyId = a.CompanyId,
+                        CompanyName = a.Company != null ? a.Company.Name : "",
+                        DependentsCount = a.Dependents.Count,
+                        ServicePlanId = a.ServicePlanId,
+                        ServicePlanName = a.ServicePlan != null ? a.ServicePlan.Name : "",
+                        ServicePlanBasePrice = a.ServicePlan != null ? a.ServicePlan.BasePrice : 0,
+                        IncludedDependents = a.ServicePlan != null ? a.ServicePlan.IncludedDependents : 0,
+                        ExtraDependentPrice = a.ServicePlan != null ? a.ServicePlan.ExtraDependentPrice : 0,
+                        PlanStartDate = a.PlanStartDate,
+                        MonthlyAmount = a.ServicePlan == null ? 0 :
+                            a.ServicePlan.BasePrice +
+                            (Math.Max(0, a.Dependents.Count - a.ServicePlan.IncludedDependents) * a.ServicePlan.ExtraDependentPrice)
+                    })
+                    .ToListAsync();
+            }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
         }
 
         // GET: api/Affiliate/5
@@ -143,6 +161,13 @@ namespace Genesis_Core_Api.Controllers
         public async Task<ActionResult<AffiliateDto>> PostAffiliate(CreateAffiliateDto dto)
         {
             // Validar que el plan exista y esté activo
+            if (string.IsNullOrWhiteSpace(dto.Identification))
+                return BadRequest(new { message = "La identificación es obligatoria." });
+
+            var companyError = await ValidateCompany(dto.CompanyId);
+            if (companyError is not null)
+                return BadRequest(new { message = companyError });
+
             var plan = await _context.ServicePlans.FindAsync(dto.ServicePlanId);
             if (plan == null || !plan.IsActive)
                 return BadRequest(new { message = "El plan seleccionado no existe o está inactivo." });
@@ -156,7 +181,7 @@ namespace Genesis_Core_Api.Controllers
                 AffiliateNumber = affiliateNumber,
                 FirstName = dto.FirstName,
                 LastName = dto.LastName,
-                Identification = dto.Identification,
+                Identification = dto.Identification.Trim(),
                 Email = dto.Email,
                 Phone = dto.Phone,
                 Address = dto.Address,
@@ -169,7 +194,18 @@ namespace Genesis_Core_Api.Controllers
             };
 
             _context.Affiliates.Add(affiliate);
-            await _context.SaveChangesAsync();
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.Affiliate, affiliate, null, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+            {
+                return Conflict(new { message = "La identificación o el número de afiliado ya están registrados." });
+            }
 
             return CreatedAtAction(nameof(GetAffiliate), new { id = affiliate.Id }, new AffiliateDto
             {
@@ -208,6 +244,13 @@ namespace Genesis_Core_Api.Controllers
                 return NotFound();
 
             // Validar el plan
+            if (string.IsNullOrWhiteSpace(dto.Identification))
+                return BadRequest(new { message = "La identificación es obligatoria." });
+
+            var companyError = await ValidateCompany(dto.CompanyId);
+            if (companyError is not null)
+                return BadRequest(new { message = companyError });
+
             var plan = await _context.ServicePlans.FindAsync(dto.ServicePlanId);
             if (plan == null || !plan.IsActive)
                 return BadRequest(new { message = "El plan seleccionado no existe o está inactivo." });
@@ -220,7 +263,7 @@ namespace Genesis_Core_Api.Controllers
 
             affiliate.FirstName = dto.FirstName;
             affiliate.LastName = dto.LastName;
-            affiliate.Identification = dto.Identification;
+            affiliate.Identification = dto.Identification.Trim();
             affiliate.Email = dto.Email;
             affiliate.Phone = dto.Phone;
             affiliate.Address = dto.Address;
@@ -229,12 +272,36 @@ namespace Genesis_Core_Api.Controllers
             affiliate.CompanyId = dto.CompanyId;
             affiliate.ServicePlanId = dto.ServicePlanId;
 
-            await _context.SaveChangesAsync();
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.Affiliate, affiliate, id, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+            {
+                return Conflict(new { message = "La identificación o el número de afiliado ya están registrados." });
+            }
 
             return NoContent();
         }
 
         // DELETE: api/Affiliate/5
+        private async Task<string?> ValidateCompany(int? companyId)
+        {
+            if (_companyMode == CompanyMode.Disabled)
+                return companyId.HasValue ? "El módulo de compañías está deshabilitado." : null;
+
+            if (!companyId.HasValue)
+                return _companyMode == CompanyMode.Required ? "La empresa es obligatoria." : null;
+
+            return await _context.Companies.AnyAsync(c => c.Id == companyId.Value)
+                ? null
+                : "La empresa indicada no existe.";
+        }
+
         [HttpDelete("{id}")]
         [Authorize(Roles = "Administrator,Accountant")]
         public async Task<IActionResult> DeleteAffiliate(int id)

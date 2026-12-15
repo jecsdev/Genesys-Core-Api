@@ -1,6 +1,8 @@
-﻿namespace Genesis_Core_Api.Models.dto
+using Genesis_Core_Api.CustomFields;
+
+namespace Genesis_Core_Api.Models.dto
 {
-    public class CreateCompanyDto
+    public class CreateCompanyDto : FieldInput
     {
         public string Name { get; set; } = null!;
         public string Rnc { get; set; } = null!;

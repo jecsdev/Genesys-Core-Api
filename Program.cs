@@ -13,6 +13,15 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Add services to the container.
+builder.Services.AddOptions<Genesis_Core_Api.Configuration.InstallationOptions>()
+    .BindConfiguration("Installation")
+    .Validate(options => Enum.IsDefined(options.Companies), "Invalid company mode.")
+    .ValidateOnStart();
+
+builder.Services.AddScoped<Genesis_Core_Api.CustomFields.FieldValues>();
+builder.Services.AddScoped<Genesis_Core_Api.CustomFields.FieldFilters>();
+builder.Services.AddScoped<Genesis_Core_Api.CustomFields.FieldExport>();
+
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.Converters.Add(
@@ -33,6 +42,7 @@ builder.Services.AddCors(options =>
             "http://10.0.0.3:3000",
             "https://*.vercel.app"
         )
+        .WithOrigins(builder.Configuration.GetSection("Installation:WebOrigins").Get<string[]>() ?? [])
         .SetIsOriginAllowedToAllowWildcardSubdomains() 
         .AllowAnyHeader()
         .AllowAnyMethod();
@@ -76,6 +86,12 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
     db.Database.Migrate();
+
+    var installation = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Genesis_Core_Api.Configuration.InstallationOptions>>().Value;
+    if (installation.Companies == Genesis_Core_Api.Configuration.CompanyMode.Disabled && db.Affiliates.Any(affiliate => affiliate.CompanyId != null))
+        throw new InvalidOperationException("Companies cannot be disabled while affiliates are assigned to companies.");
+    if (!installation.DependentsEnabled && db.Dependents.Any())
+        throw new InvalidOperationException("Dependents cannot be disabled while dependent records exist.");
 
     if (!db.Users.Any())
     {

@@ -1,3 +1,4 @@
+using Genesis_Core_Api.CustomFields;
 ﻿using Genesis_Core_Api.Data;
 using Genesis_Core_Api.Models;
 using Genesis_Core_Api.Models.dto;
@@ -12,36 +13,46 @@ namespace Genesis_Core_Api.Controllers
     public class PaymentController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly FieldValues _fieldValues;
 
-        public PaymentController(AppDbContext context)
+        public PaymentController(AppDbContext context, FieldValues fieldValues)
         {
             _context = context;
+            _fieldValues = fieldValues;
         }
 
         // GET: api/payment
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<AffiliatePaymentDto>>> GetPayments()
+        public async Task<ActionResult<IEnumerable<AffiliatePaymentDto>>> GetPayments(string? fieldFilters, [FromServices] FieldFilters filters)
         {
-            return await _context.AffiliatePayments
-                .Include(p => p.Affiliate)
-                .OrderByDescending(p => p.PaymentDate)
-                .Select(p => new AffiliatePaymentDto
-                {
-                    Id = p.Id,
-                    Amount = p.Amount,
-                    PaymentDate = p.PaymentDate,
-                    DueDate = p.DueDate,
-                    PaymentMethod = p.PaymentMethod,
-                    ReferenceNumber = p.ReferenceNumber,
-                    Status = p.Status.ToString(),
-                    Notes = p.Notes,
-                    AffiliateId = p.AffiliateId,
-                    AffiliateName = p.Affiliate != null
-                        ? $"{p.Affiliate.FirstName} {p.Affiliate.LastName}" : "",
-                    AffiliateNumber = p.Affiliate != null
-                        ? p.Affiliate.AffiliateNumber : ""
-                })
-                .ToListAsync();
+            try
+            {
+                var query = await filters.Apply(_context.AffiliatePayments, FieldScope.AffiliatePayment, fieldFilters);
+                return await query
+                    .Include(p => p.Affiliate)
+                    .OrderByDescending(p => p.PaymentDate)
+                    .Select(p => new AffiliatePaymentDto
+                    {
+                        Id = p.Id,
+                        Amount = p.Amount,
+                        PaymentDate = p.PaymentDate,
+                        DueDate = p.DueDate,
+                        PaymentMethod = p.PaymentMethod,
+                        ReferenceNumber = p.ReferenceNumber,
+                        Status = p.Status.ToString(),
+                        Notes = p.Notes,
+                        AffiliateId = p.AffiliateId,
+                        AffiliateName = p.Affiliate != null
+                            ? $"{p.Affiliate.FirstName} {p.Affiliate.LastName}" : "",
+                        AffiliateNumber = p.Affiliate != null
+                            ? p.Affiliate.AffiliateNumber : ""
+                    })
+                    .ToListAsync();
+            }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
         }
 
         // GET: api/payment/affiliate/5
@@ -122,6 +133,10 @@ namespace Genesis_Core_Api.Controllers
             };
 
             _context.AffiliatePayments.Add(payment);
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.AffiliatePayment, payment, null, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
+
             await _context.SaveChangesAsync();
 
             return CreatedAtAction(nameof(GetPayment), new { id = payment.Id }, new AffiliatePaymentDto
@@ -158,6 +173,10 @@ namespace Genesis_Core_Api.Controllers
             payment.Status = dto.Status;
             payment.Notes = dto.Notes;
             payment.AffiliateId = dto.AffiliateId;
+
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.AffiliatePayment, payment, id, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
 
             await _context.SaveChangesAsync();
 

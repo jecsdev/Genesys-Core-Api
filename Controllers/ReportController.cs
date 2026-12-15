@@ -1,9 +1,13 @@
+using Microsoft.Extensions.Options;
+using Genesis_Core_Api.CustomFields;
 using ClosedXML.Excel;
 using Genesis_Core_Api.Data;
 using Genesis_Core_Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+
+using Genesis_Core_Api.Configuration;
 
 namespace Genesis_Core_Api.Controllers
 {
@@ -13,19 +17,23 @@ namespace Genesis_Core_Api.Controllers
     {
         private readonly AppDbContext _context;
 
-        public ReportController(AppDbContext context)
+        private readonly InstallationOptions _installation;
+
+        public ReportController(AppDbContext context, IOptions<InstallationOptions> installation)
         {
             _context = context;
+            _installation = installation.Value;
         }
 
         // GET: api/report/companies
         [HttpGet("companies")]
+        [RequireModule(InstallationModule.Companies)]
         [Authorize(Roles = "Administrator, Accountant")]
-        public async Task<IActionResult> GetCompaniesReport()
+        public async Task<IActionResult> GetCompaniesReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
         {
             try
             {
-                var companies = await _context.Companies
+                var companies = await (await filters.Apply(_context.Companies, FieldScope.Company, fieldFilters))
                     .AsNoTracking()
                     .OrderBy(c => c.Name)
                     .ToListAsync();
@@ -65,6 +73,7 @@ namespace Genesis_Core_Api.Controllers
                             ws.Row(row).Style.Fill.BackgroundColor = XLColor.FromHtml("#F9FAFB");
                     }
 
+                    await export.AddColumns<Company>(ws, FieldScope.Company, companies.Select(record => record.Id).ToArray(), 8);
                     ws.Columns().AdjustToContents();
 
                     using var stream = new MemoryStream();
@@ -76,6 +85,10 @@ namespace Genesis_Core_Api.Controllers
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"empresas_{DateTime.Now:yyyyMMdd}.xlsx");
             }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message, detail = ex.StackTrace });
@@ -85,11 +98,11 @@ namespace Genesis_Core_Api.Controllers
         // GET: api/report/affiliates
         [HttpGet("affiliates")]
         [Authorize(Roles = "Administrator, Accountant")]
-        public async Task<IActionResult> GetAffiliatesReport()
+        public async Task<IActionResult> GetAffiliatesReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
         {
             try
             {
-                var affiliates = await _context.Affiliates
+                var affiliates = await (await filters.Apply(_context.Affiliates, FieldScope.Affiliate, fieldFilters))
                     .AsNoTracking()
                     .Include(a => a.Company)
                     .Include(a => a.Dependents)
@@ -104,7 +117,7 @@ namespace Genesis_Core_Api.Controllers
                     ws.Cell(1, 1).Value = "Nº Afiliado";
                     ws.Cell(1, 2).Value = "Nombre";
                     ws.Cell(1, 3).Value = "Apellido";
-                    ws.Cell(1, 4).Value = "Cédula";
+                    ws.Cell(1, 4).Value = _installation.IdentificationLabel;
                     ws.Cell(1, 5).Value = "Email";
                     ws.Cell(1, 6).Value = "Teléfono";
                     ws.Cell(1, 7).Value = "Empresa";
@@ -139,6 +152,10 @@ namespace Genesis_Core_Api.Controllers
                             ws.Row(row).Style.Fill.BackgroundColor = XLColor.FromHtml("#F9FAFB");
                     }
 
+                    await export.AddColumns<Affiliate>(ws, FieldScope.Affiliate, affiliates.Select(record => record.Id).ToArray(), 12);
+                    if (!_installation.DependentsEnabled) ws.Column(9).Delete();
+                    if (_installation.Companies == CompanyMode.Disabled) ws.Column(8).Delete();
+                    if (_installation.Companies == CompanyMode.Disabled) ws.Column(7).Delete();
                     ws.Columns().AdjustToContents();
 
                     using var stream = new MemoryStream();
@@ -150,6 +167,10 @@ namespace Genesis_Core_Api.Controllers
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"titulares_{DateTime.Now:yyyyMMdd}.xlsx");
             }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message, detail = ex.StackTrace });
@@ -158,12 +179,13 @@ namespace Genesis_Core_Api.Controllers
 
         // GET: api/report/dependents
         [HttpGet("dependents")]
+        [RequireModule(InstallationModule.Dependents)]
         [Authorize(Roles = "Administrator, Accountant")]
-        public async Task<IActionResult> GetDependentsReport()
+        public async Task<IActionResult> GetDependentsReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
         {
             try
             {
-                var dependents = await _context.Dependents
+                var dependents = await (await filters.Apply(_context.Dependents, FieldScope.Dependent, fieldFilters))
                     .AsNoTracking()
                     .Include(d => d.Affiliate)
                         .ThenInclude(a => a!.Company)
@@ -178,7 +200,7 @@ namespace Genesis_Core_Api.Controllers
                     ws.Cell(1, 1).Value = "Nº Dependiente";
                     ws.Cell(1, 2).Value = "Nombre";
                     ws.Cell(1, 3).Value = "Apellido";
-                    ws.Cell(1, 4).Value = "Cédula";
+                    ws.Cell(1, 4).Value = _installation.IdentificationLabel;
                     ws.Cell(1, 5).Value = "Parentesco";
                     ws.Cell(1, 6).Value = "Teléfono";
                     ws.Cell(1, 7).Value = "Titular";
@@ -214,6 +236,8 @@ namespace Genesis_Core_Api.Controllers
                             ws.Row(row).Style.Fill.BackgroundColor = XLColor.FromHtml("#F9FAFB");
                     }
 
+                    await export.AddColumns<Dependent>(ws, FieldScope.Dependent, dependents.Select(record => record.Id).ToArray(), 12);
+                    if (_installation.Companies == CompanyMode.Disabled) ws.Column(9).Delete();
                     ws.Columns().AdjustToContents();
 
                     using var stream = new MemoryStream();
@@ -225,6 +249,10 @@ namespace Genesis_Core_Api.Controllers
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"dependientes_{DateTime.Now:yyyyMMdd}.xlsx");
             }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message, detail = ex.StackTrace });
@@ -233,11 +261,13 @@ namespace Genesis_Core_Api.Controllers
 
         // GET: api/report/affiliates-by-company
         [HttpGet("affiliates-by-company")]
+        [RequireModule(InstallationModule.Companies)]
         [Authorize(Roles = "Administrator, Accountant")]
-        public async Task<IActionResult> GetAffiliatesByCompanyReport()
+        public async Task<IActionResult> GetAffiliatesByCompanyReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
         {
             try
             {
+                var filteredIds = fieldFilters is null ? null : await (await filters.Apply(_context.Affiliates, FieldScope.Affiliate, fieldFilters)).Select(record => record.Id).ToHashSetAsync();
                 var companies = await _context.Companies
                     .AsNoTracking()
                     .Include(c => c.Affiliates)
@@ -253,7 +283,7 @@ namespace Genesis_Core_Api.Controllers
                     ws.Cell(1, 1).Value = "Empresa";
                     ws.Cell(1, 2).Value = "Nº Afiliado";
                     ws.Cell(1, 3).Value = "Nombre Completo";
-                    ws.Cell(1, 4).Value = "Cédula";
+                    ws.Cell(1, 4).Value = _installation.IdentificationLabel;
                     ws.Cell(1, 5).Value = "Cargo";
                     ws.Cell(1, 6).Value = "Dependientes";
                     ws.Cell(1, 7).Value = "Estado";
@@ -264,11 +294,14 @@ namespace Genesis_Core_Api.Controllers
                     headerRange.Style.Font.FontColor = XLColor.White;
                     headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
+                    var ids = new List<int>();
                     int row = 2;
                     foreach (var company in companies)
                     {
                         foreach (var a in company.Affiliates.OrderBy(a => a.LastName))
                         {
+                            if (filteredIds is not null && !filteredIds.Contains(a.Id)) continue;
+                            ids.Add(a.Id);
                             ws.Cell(row, 1).Value = company.Name;
                             ws.Cell(row, 2).Value = a.AffiliateNumber;
                             ws.Cell(row, 3).Value = $"{a.FirstName} {a.LastName}";
@@ -283,6 +316,8 @@ namespace Genesis_Core_Api.Controllers
                         }
                     }
 
+                    await export.AddColumns<Affiliate>(ws, FieldScope.Affiliate, ids, 8);
+                    if (!_installation.DependentsEnabled) ws.Column(6).Delete();
                     ws.Columns().AdjustToContents();
 
                     using var stream = new MemoryStream();
@@ -294,6 +329,10 @@ namespace Genesis_Core_Api.Controllers
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"titulares_por_empresa_{DateTime.Now:yyyyMMdd}.xlsx");
             }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message, detail = ex.StackTrace });
@@ -303,11 +342,11 @@ namespace Genesis_Core_Api.Controllers
         // GET: api/report/payments
         [HttpGet("payments")]
         [Authorize(Roles = "Administrator, Accountant")]
-        public async Task<IActionResult> GetPaymentsReport()
+        public async Task<IActionResult> GetPaymentsReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
         {
             try
             {
-                var payments = await _context.AffiliatePayments
+                var payments = await (await filters.Apply(_context.AffiliatePayments, FieldScope.AffiliatePayment, fieldFilters))
                     .AsNoTracking()
                     .Include(p => p.Affiliate)
                         .ThenInclude(a => a!.Company)
@@ -363,6 +402,8 @@ namespace Genesis_Core_Api.Controllers
                             ws.Row(row).Style.Fill.BackgroundColor = XLColor.FromHtml("#F9FAFB");
                     }
 
+                    await export.AddColumns<AffiliatePayment>(ws, FieldScope.AffiliatePayment, payments.Select(record => record.Id).ToArray(), 12);
+                    if (_installation.Companies == CompanyMode.Disabled) ws.Column(4).Delete();
                     ws.Columns().AdjustToContents();
 
                     using var stream = new MemoryStream();
@@ -374,6 +415,10 @@ namespace Genesis_Core_Api.Controllers
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"pagos_{DateTime.Now:yyyyMMdd}.xlsx");
             }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message, detail = ex.StackTrace });
@@ -383,11 +428,11 @@ namespace Genesis_Core_Api.Controllers
         // GET: api/report/payments-by-status
         [HttpGet("payments-by-status")]
         [Authorize(Roles = "Administrator, Accountant")]
-        public async Task<IActionResult> GetPaymentsByStatusReport()
+        public async Task<IActionResult> GetPaymentsByStatusReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
         {
             try
             {
-                var payments = await _context.AffiliatePayments
+                var payments = await (await filters.Apply(_context.AffiliatePayments, FieldScope.AffiliatePayment, fieldFilters))
                     .AsNoTracking()
                     .Include(p => p.Affiliate)
                         .ThenInclude(a => a!.Company)
@@ -442,6 +487,8 @@ namespace Genesis_Core_Api.Controllers
                             ws.Row(row).Style.Fill.BackgroundColor = XLColor.FromHtml("#F9FAFB");
                     }
 
+                    await export.AddColumns<AffiliatePayment>(ws, FieldScope.AffiliatePayment, payments.Select(record => record.Id).ToArray(), 11);
+                    if (_installation.Companies == CompanyMode.Disabled) ws.Column(4).Delete();
                     ws.Columns().AdjustToContents();
 
                     using var stream = new MemoryStream();
@@ -453,6 +500,10 @@ namespace Genesis_Core_Api.Controllers
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"pagos_por_estado_{DateTime.Now:yyyyMMdd}.xlsx");
             }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message, detail = ex.StackTrace });
@@ -461,11 +512,13 @@ namespace Genesis_Core_Api.Controllers
 
         // GET: api/report/payments-by-company
         [HttpGet("payments-by-company")]
+        [RequireModule(InstallationModule.Companies)]
         [Authorize(Roles = "Administrator, Accountant")]
-        public async Task<IActionResult> GetPaymentsByCompanyReport()
+        public async Task<IActionResult> GetPaymentsByCompanyReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
         {
             try
             {
+                var filteredIds = fieldFilters is null ? null : await (await filters.Apply(_context.AffiliatePayments, FieldScope.AffiliatePayment, fieldFilters)).Select(record => record.Id).ToHashSetAsync();
                 var companies = await _context.Companies
                     .AsNoTracking()
                     .Include(c => c.Affiliates)
@@ -495,6 +548,7 @@ namespace Genesis_Core_Api.Controllers
                     headerRange.Style.Font.FontColor = XLColor.White;
                     headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
+                    var ids = new List<int>();
                     int row = 2;
                     foreach (var company in companies)
                     {
@@ -502,6 +556,8 @@ namespace Genesis_Core_Api.Controllers
                         {
                             foreach (var p in a.Payments.OrderByDescending(p => p.PaymentDate))
                             {
+                                if (filteredIds is not null && !filteredIds.Contains(p.Id)) continue;
+                                ids.Add(p.Id);
                                 ws.Cell(row, 1).Value = company.Name;
                                 ws.Cell(row, 2).Value = a.AffiliateNumber;
                                 ws.Cell(row, 3).Value = $"{a.FirstName} {a.LastName}";
@@ -526,6 +582,7 @@ namespace Genesis_Core_Api.Controllers
                         }
                     }
 
+                    await export.AddColumns<AffiliatePayment>(ws, FieldScope.AffiliatePayment, ids, 11);
                     ws.Columns().AdjustToContents();
 
                     using var stream = new MemoryStream();
@@ -537,10 +594,55 @@ namespace Genesis_Core_Api.Controllers
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"pagos_por_empresa_{DateTime.Now:yyyyMMdd}.xlsx");
             }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message, detail = ex.StackTrace });
             }
         }
+
+        [HttpGet("plans")]
+        [Authorize(Roles = "Administrator, Accountant")]
+        public async Task<IActionResult> GetPlansReport(string? fieldFilters, [FromServices] FieldFilters filters, [FromServices] FieldExport export)
+        {
+            try
+            {
+                var plans = await (await filters.Apply(_context.ServicePlans, FieldScope.ServicePlan, fieldFilters))
+                    .AsNoTracking().OrderBy(plan => plan.Name).ToListAsync();
+                using var workbook = new XLWorkbook();
+                var sheet = workbook.Worksheets.Add("Planes");
+                string[] headings = ["Nombre", "Descripción", "Precio base", "Dependientes incluidos", "Precio extra", "Activo"];
+                for (var col = 0; col < headings.Length; col++)
+                {
+                    sheet.Cell(1, col + 1).Value = headings[col];
+                    sheet.Cell(1, col + 1).Style.Font.Bold = true;
+                }
+                for (var index = 0; index < plans.Count; index++)
+                {
+                    var plan = plans[index];
+                    var row = index + 2;
+                    sheet.Cell(row, 1).Value = plan.Name;
+                    sheet.Cell(row, 2).Value = plan.Description;
+                    sheet.Cell(row, 3).Value = (double)plan.BasePrice;
+                    sheet.Cell(row, 4).Value = plan.IncludedDependents;
+                    sheet.Cell(row, 5).Value = (double)plan.ExtraDependentPrice;
+                    sheet.Cell(row, 6).Value = plan.IsActive ? "Sí" : "No";
+                }
+                await export.AddColumns<ServicePlan>(sheet, FieldScope.ServicePlan, plans.Select(plan => plan.Id).ToArray(), 7);
+                if (!_installation.DependentsEnabled) sheet.Columns(4, 5).Delete();
+                sheet.Columns().AdjustToContents();
+                using var stream = new MemoryStream();
+                workbook.SaveAs(stream);
+                return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "planes.xlsx");
+            }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
+        }
+
     }
 }

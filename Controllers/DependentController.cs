@@ -1,3 +1,4 @@
+using Genesis_Core_Api.CustomFields;
 ﻿using Genesis_Core_Api.Data;
 using Genesis_Core_Api.Models;
 using Genesis_Core_Api.Models.dto;
@@ -5,45 +6,58 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+using Genesis_Core_Api.Configuration;
+
 namespace Genesis_Core_Api.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [RequireModule(InstallationModule.Dependents)]
     public class DependentController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly FieldValues _fieldValues;
 
-        public DependentController(AppDbContext context)
+        public DependentController(AppDbContext context, FieldValues fieldValues)
         {
             _context = context;
+            _fieldValues = fieldValues;
         }
 
         // GET: api/Dependent
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<DependentDto>>> GetDependents()
+        public async Task<ActionResult<IEnumerable<DependentDto>>> GetDependents(string? fieldFilters, [FromServices] FieldFilters filters)
         {
-            return await _context.Dependents
-                .Include(d => d.Affiliate)
-                .Select(d => new DependentDto
-                {
-                    Id = d.Id,
-                    DependentNumber = d.DependentNumber,
-                    FirstName = d.FirstName,
-                    LastName = d.LastName,
-                    Identification = d.Identification,
-                    Relationship = d.Relationship,
-                    Phone = d.Phone,
-                    IsActive = d.IsActive,
-                    CreatedAt = d.CreatedAt,
-                    AffiliateId = d.AffiliateId,
-                    AffiliateName = d.Affiliate != null
-                        ? $"{d.Affiliate.FirstName} {d.Affiliate.LastName}"
-                        : "",
-                    AffiliateNumber = d.Affiliate != null
-                        ? d.Affiliate.AffiliateNumber
-                        : ""
-                })
-                .ToListAsync();
+            try
+            {
+                var query = await filters.Apply(_context.Dependents, FieldScope.Dependent, fieldFilters);
+                return await query
+                    .Include(d => d.Affiliate)
+                    .Select(d => new DependentDto
+                    {
+                        Id = d.Id,
+                        DependentNumber = d.DependentNumber,
+                        FirstName = d.FirstName,
+                        LastName = d.LastName,
+                        Identification = d.Identification,
+                        Relationship = d.Relationship,
+                        Phone = d.Phone,
+                        IsActive = d.IsActive,
+                        CreatedAt = d.CreatedAt,
+                        AffiliateId = d.AffiliateId,
+                        AffiliateName = d.Affiliate != null
+                            ? $"{d.Affiliate.FirstName} {d.Affiliate.LastName}"
+                            : "",
+                        AffiliateNumber = d.Affiliate != null
+                            ? d.Affiliate.AffiliateNumber
+                            : ""
+                    })
+                    .ToListAsync();
+            }
+            catch (Exception exception) when (FieldFilters.Invalid(exception))
+            {
+                return BadRequest(new { message = "Filtros de campos inválidos." });
+            }
         }
 
         // GET: api/Dependent/5
@@ -137,6 +151,10 @@ namespace Genesis_Core_Api.Controllers
             };
 
             _context.Dependents.Add(dependent);
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.Dependent, dependent, null, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
+
             await _context.SaveChangesAsync();
 
             return CreatedAtAction(nameof(GetDependent), new { id = dependent.Id }, new DependentDto
@@ -173,6 +191,10 @@ namespace Genesis_Core_Api.Controllers
             dependent.Phone = dto.Phone;
             dependent.IsActive = dto.IsActive;
             dependent.AffiliateId = dto.AffiliateId;
+
+            var fieldError = await _fieldValues.PrepareSave(FieldScope.Dependent, dependent, id, dto);
+            if (fieldError is not null)
+                return BadRequest(new { message = fieldError });
 
             await _context.SaveChangesAsync();
 
